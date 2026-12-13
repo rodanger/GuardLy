@@ -1,9 +1,12 @@
-"""Autenticación del panel: login con Google (OAuth / OpenID Connect) y datos del usuario.
+"""Autenticación del panel: login con Google (OpenID Connect) o GitHub (OAuth) y datos del usuario.
 
-Política de acceso: Google solo sirve para *identificar* a un padre que ya existe en guardly.
-Nadie puede crearse una cuenta entrando con Google (el panel controla la tablet de una menor).
+Política de acceso: Google y GitHub solo sirven para *identificar* a un padre que ya existe en
+guardly. Nadie puede crearse una cuenta entrando así (el panel controla la tablet de una menor).
 """
 import logging
+
+import requests
+from django.db.models import Q
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
@@ -40,7 +43,11 @@ class AuthConfigView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        return Response({"google_client_id": settings.GOOGLE_OAUTH_CLIENT_ID or None})
+        github = bool(settings.GITHUB_OAUTH_CLIENT_ID and settings.GITHUB_OAUTH_CLIENT_SECRET)
+        return Response({
+            "google_client_id": settings.GOOGLE_OAUTH_CLIENT_ID or None,
+            "github_client_id": settings.GITHUB_OAUTH_CLIENT_ID if github else None,
+        })
 
 
 class MeView(APIView):
@@ -91,4 +98,85 @@ class GoogleLoginView(APIView):
             "access": str(refresh.access_token),
             "refresh": str(refresh),
             "user": user_payload(user, picture=info.get("picture", "")),
+        })
+
+
+GITHUB_DENIED = "This GitHub account does not have access to the dashboard."
+GITHUB_TIMEOUT = 10
+
+
+class GitHubCodeSerializer(serializers.Serializer):
+    code = serializers.CharField(max_length=512)
+
+
+def github_redirect_uri(request) -> str:
+    """Callback del panel. Lo calcula el servidor (no el cliente) y debe coincidir con el de la OAuth App."""
+    return request.build_absolute_uri("/login/github")
+
+
+class GitHubLoginView(APIView):
+    """Canjea el `code` de la OAuth App de GitHub por el JWT del panel.
+
+    El `state` (anti-CSRF) lo genera y comprueba el panel antes de llamar aquí; el client secret
+    solo vive en el servidor.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [OAuthThrottle]
+
+    def post(self, request):
+        client_id, secret = settings.GITHUB_OAUTH_CLIENT_ID, settings.GITHUB_OAUTH_CLIENT_SECRET
+        if not (client_id and secret):
+            return Response({"detail": "GitHub sign-in is not configured."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        s = GitHubCodeSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+
+        try:
+            token_resp = requests.post(
+                "https://github.com/login/oauth/access_token",
+                data={"client_id": client_id, "client_secret": secret, "code": s.validated_data["code"],
+                      "redirect_uri": github_redirect_uri(request)},
+                headers={"Accept": "application/json"},
+                timeout=GITHUB_TIMEOUT,
+            )
+            access_token = token_resp.json().get("access_token") if token_resp.ok else None
+            if not access_token:
+                # Código caducado, ya usado o de otra app: GitHub responde 200 con {"error": ...}.
+                security_event("oauth_invalid_token", request, provider="github")
+                return Response({"detail": "The GitHub account could not be verified."}, status=status.HTTP_401_UNAUTHORIZED)
+
+            gh = {"Authorization": f"Bearer {access_token}", "Accept": "application/vnd.github+json"}
+            emails_resp = requests.get("https://api.github.com/user/emails", headers=gh, timeout=GITHUB_TIMEOUT)
+            profile_resp = requests.get("https://api.github.com/user", headers=gh, timeout=GITHUB_TIMEOUT)
+            emails_resp.raise_for_status()
+            emails = emails_resp.json()
+            profile = profile_resp.json() if profile_resp.ok else {}
+        except (requests.RequestException, ValueError):
+            security_event("oauth_provider_error", request, provider="github")
+            return Response({"detail": "GitHub is not responding. Try again."}, status=status.HTTP_502_BAD_GATEWAY)
+
+        # Solo emails que GitHub ha verificado; uno sin verificar lo podría haber añadido cualquiera.
+        verified = [e["email"].strip() for e in emails if isinstance(e, dict) and e.get("verified") is True and e.get("email")]
+        if not verified:
+            security_event("oauth_unverified_email", request, provider="github")
+            return Response({"detail": GITHUB_DENIED}, status=status.HTTP_403_FORBIDDEN)
+
+        match = Q()
+        for email in verified:
+            match |= Q(email__iexact=email)
+        users = list(User.objects.filter(match, is_active=True).distinct()[:2])
+        if len(users) != 1:
+            # 0: no es un padre registrado. 2+: los emails apuntan a varias cuentas, no se adivina cuál.
+            security_event("oauth_denied", request, provider="github", reason="no_user" if not users else "ambiguous_email")
+            return Response({"detail": GITHUB_DENIED}, status=status.HTTP_403_FORBIDDEN)
+
+        user = users[0]
+        refresh = RefreshToken.for_user(user)
+        security_event("oauth_login", request, level=logging.INFO, provider="github", user_id=user.pk)
+        avatar = profile.get("avatar_url") or ""
+        return Response({
+            "access": str(refresh.access_token),
+            "refresh": str(refresh),
+            "user": user_payload(user, picture=avatar if avatar.startswith("https://") else ""),
         })

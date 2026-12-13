@@ -53,9 +53,11 @@ export async function login(username: string, password: string) {
 }
 
 /** Métodos de login que ofrece el servidor (público). */
-export async function authConfig(): Promise<{ google_client_id: string | null }> {
+export type AuthConfig = { google_client_id: string | null; github_client_id: string | null }
+
+export async function authConfig(): Promise<AuthConfig> {
   const r = await fetch('/api/auth/config/')
-  if (!r.ok) return { google_client_id: null }
+  if (!r.ok) return { google_client_id: null, github_client_id: null }
   return r.json()
 }
 
@@ -65,6 +67,21 @@ export async function loginWithGoogle(credential: string) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ credential }),
+  })
+  const data = await r.json().catch(() => null)
+  if (!r.ok) throw new ApiError(r.status, data)
+  localStorage.setItem(ACCESS, data.access)
+  localStorage.setItem(REFRESH, data.refresh)
+  if (data.user?.picture?.startsWith('https://')) localStorage.setItem(PICTURE, data.user.picture)
+  else localStorage.removeItem(PICTURE)
+}
+
+/** Canjea el `code` que GitHub devuelve a /login/github por el JWT del panel. */
+export async function loginWithGitHub(code: string) {
+  const r = await fetch('/api/auth/github/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
   })
   const data = await r.json().catch(() => null)
   if (!r.ok) throw new ApiError(r.status, data)

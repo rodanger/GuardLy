@@ -81,13 +81,13 @@ class GoogleLoginTests(APITestCase):
         self.assertEqual(r.status_code, 429)
 
     def test_config_exposes_client_id(self):
-        self.assertEqual(self.client.get("/api/auth/config/").data, {"google_client_id": "cliente.apps.googleusercontent.com"})
+        self.assertEqual(self.client.get("/api/auth/config/").data["google_client_id"], "cliente.apps.googleusercontent.com")
 
 
 @override_settings(GOOGLE_OAUTH_CLIENT_ID="")
 class GoogleDisabledTests(APITestCase):
     def test_disabled_without_client_id(self):
-        self.assertEqual(self.client.get("/api/auth/config/").data, {"google_client_id": None})
+        self.assertIsNone(self.client.get("/api/auth/config/").data["google_client_id"])
         r = self.client.post("/api/auth/google/", {"credential": "x"}, format="json")
         self.assertEqual(r.status_code, 503)
 
@@ -101,3 +101,94 @@ class MeTests(APITestCase):
         self.client.force_authenticate(u)
         self.assertEqual(self.client.get("/api/auth/me/").data,
                          {"username": "mama", "email": "m@example.com", "name": "Ana Pérez", "picture": ""})
+
+
+class FakeResponse:
+    def __init__(self, data, status=200):
+        self._data, self.status_code, self.ok = data, status, status < 400
+
+    def json(self):
+        return self._data
+
+    def raise_for_status(self):
+        if not self.ok:
+            import requests
+            raise requests.HTTPError(self.status_code)
+
+
+def github_emails(*emails, verified=True):
+    return [{"email": e, "verified": verified, "primary": i == 0} for i, e in enumerate(emails)]
+
+
+@override_settings(GITHUB_OAUTH_CLIENT_ID="gh-client", GITHUB_OAUTH_CLIENT_SECRET="gh-secret")
+class GitHubLoginTests(APITestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = User.objects.create_user("papa", email="Papa@Example.com", password="x-segura-123")
+
+    def github(self, emails=None, token="gho_token", profile=None):
+        token_data = {"access_token": token} if token else {"error": "bad_verification_code"}
+        profile = profile if profile is not None else {"avatar_url": "https://avatars.githubusercontent.com/u/1"}
+
+        def fake_get(url, **kwargs):
+            return FakeResponse(emails if url.endswith("/user/emails") else profile)
+
+        with mock.patch("guardly.auth_views.requests.post", return_value=FakeResponse(token_data)) as post, \
+             mock.patch("guardly.auth_views.requests.get", side_effect=fake_get):
+            r = self.client.post("/api/auth/github/", {"code": "codigo"}, format="json")
+        return r, post
+
+    def test_config_exposes_client_id_only_when_complete(self):
+        self.assertEqual(self.client.get("/api/auth/config/").data["github_client_id"], "gh-client")
+        with override_settings(GITHUB_OAUTH_CLIENT_SECRET=""):
+            self.assertIsNone(self.client.get("/api/auth/config/").data["github_client_id"])
+
+    def test_existing_user_gets_jwt(self):
+        r, post = self.github(github_emails("papa@example.com"))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(int(AccessToken(r.data["access"])["user_id"]), self.user.pk)
+        self.assertTrue(r.data["user"]["picture"].startswith("https://"))
+        sent = post.call_args.kwargs["data"]
+        self.assertEqual((sent["client_id"], sent["client_secret"]), ("gh-client", "gh-secret"))
+        self.assertEqual(sent["redirect_uri"], "http://testserver/login/github")
+
+    def test_secondary_verified_email_matches(self):
+        r, _ = self.github(github_emails("otro@example.com", "papa@example.com"))
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def test_invalid_code(self):
+        with self.assertLogs("guardly.security", "WARNING") as logs:
+            r, _ = self.github(github_emails("papa@example.com"), token=None)
+        self.assertEqual(r.status_code, 401)
+        self.assertTrue(any("oauth_invalid_token" in line for line in logs.output))
+
+    def test_unverified_email_denied(self):
+        r, _ = self.github(github_emails("papa@example.com", verified=False))
+        self.assertEqual(r.status_code, 403)
+
+    def test_unknown_email_cannot_self_register(self):
+        r, _ = self.github(github_emails("extrano@example.com"))
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_emails_of_two_accounts_denied(self):
+        User.objects.create_user("otro", email="otro@example.com")
+        r, _ = self.github(github_emails("papa@example.com", "otro@example.com"))
+        self.assertEqual(r.status_code, 403)
+
+    def test_inactive_user_denied(self):
+        self.user.is_active = False
+        self.user.save()
+        r, _ = self.github(github_emails("papa@example.com"))
+        self.assertEqual(r.status_code, 403)
+
+    def test_github_down(self):
+        import requests
+        with mock.patch("guardly.auth_views.requests.post", side_effect=requests.ConnectionError):
+            r = self.client.post("/api/auth/github/", {"code": "codigo"}, format="json")
+        self.assertEqual(r.status_code, 502)
+
+    @override_settings(GITHUB_OAUTH_CLIENT_SECRET="")
+    def test_not_configured(self):
+        r = self.client.post("/api/auth/github/", {"code": "codigo"}, format="json")
+        self.assertEqual(r.status_code, 503)

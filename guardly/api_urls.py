@@ -2,7 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-from guardly.auth_views import AuthConfigView, GoogleLoginView, MeView
+from guardly.auth_views import AuthConfigView, GitHubLoginView, GoogleLoginView, MeView
 from activity.views import AlertViewSet, AppUsageViewSet, DnsEventViewSet, DnsIngestView, StatisticsView
 from devices import agent_views
 from devices.views import ChildViewSet, DeviceViewSet
@@ -29,6 +29,7 @@ urlpatterns = [
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
     path("auth/config/", AuthConfigView.as_view(), name="auth_config"),
     path("auth/google/", GoogleLoginView.as_view(), name="auth_google"),
+    path("auth/github/", GitHubLoginView.as_view(), name="auth_github"),
     path("auth/me/", MeView.as_view(), name="auth_me"),
     # GuardLy Agent (Authorization: Device <token>)
     path("agent/enroll/", agent_views.EnrollView.as_view(), name="agent-enroll"),

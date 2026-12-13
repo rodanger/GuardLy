@@ -115,6 +115,22 @@ ponerlo en su usuario, por ejemplo desde `/admin/`. Google solo confirma la iden
 
 Todos los intentos quedan en el log `guardly.security`.
 
+## Login con GitHub
+
+El panel muestra «Continue with GitHub» cuando `GITHUB_OAUTH_CLIENT_ID` y
+`GITHUB_OAUTH_CLIENT_SECRET` están definidos.
+
+1. En [GitHub → Settings → Developer settings → OAuth Apps](https://github.com/settings/developers)
+   crea una **OAuth App**.
+2. **Authorization callback URL:** `https://<tu-dominio>/login/github`. Una OAuth App admite un
+   solo callback: para desarrollo crea otra con `http://localhost:8000/login/github`.
+3. Copia el Client ID y genera un Client Secret; ponlos en `.env` y reinicia el backend.
+
+Misma política que Google: solo entra un padre que **ya existe** y cuyo email coincide con uno
+de los emails **verificados** de la cuenta de GitHub (se pide el scope `user:email` solo para
+leerlos). Si esos emails apuntan a varios usuarios, se rechaza. El `state` anti-CSRF lo genera y
+comprueba el panel, y el client secret nunca sale del servidor.
+
 ## Seguridad
 
 - **Autenticación del agente:** `Authorization: Device <token>`. En la base de datos solo se
