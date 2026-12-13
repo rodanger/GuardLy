@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Build de desarrollo: testOnly permite quitar el Device Owner con
+     `adb shell dpm remove-active-admin` sin resetear la tablet. Se instala con `adb install -t`. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:testOnly="true" />
+</manifest>

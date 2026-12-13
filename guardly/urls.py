@@ -1,0 +1,18 @@
+from django.conf import settings
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+admin.site.site_header = "GuardLy · Parental Control"
+admin.site.site_title = "GuardLy"
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", include("guardly.api_urls")),
+]
+
+if settings.DEBUG and settings.GUARDLY_FRONTEND_DEV_URL:
+    # Desarrollo: el resto de rutas (panel React) se reenvían a Vite. Ver guardly/dev_frontend.py.
+    from guardly.dev_frontend import vite_proxy
+
+    # Grupos sin captura: uno con captura se pasaría como argumento extra a la vista.
+    urlpatterns.append(re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", vite_proxy))

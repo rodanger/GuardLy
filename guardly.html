@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GuardLy — Control Parental</title>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: { extend: {
+    fontFamily: { sans: ['Outfit','sans-serif'], mono: ['JetBrains Mono','monospace'] },
+    colors: { ink:'#070B14', panel:'#0E1524', edge:'#1C2740', sky:'#38BDF8', mint:'#34D399', rose:'#FB7185', amber:'#FBBF24', violet:'#A78BFA' }
+  }}
+}
+</script>
+<style>
+  body { background: radial-gradient(1200px 600px at 50% -10%, #12203a 0%, #070B14 60%); }
+  .reveal { opacity:0; transform: translateY(24px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.8,.2,1); }
+  .reveal.in { opacity:1; transform:none; }
+  .flow { stroke-dasharray: 6 8; animation: dash 1.2s linear infinite; }
+  .flow.slow { animation-duration: 2.2s; }
+  .flow.rev { animation-direction: reverse; }
+  @keyframes dash { to { stroke-dashoffset: -28; } }
+  .pulse-ring { animation: ring 2.4s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+  @keyframes ring { 0% { opacity:.6; transform: scale(1); } 100% { opacity:0; transform: scale(1.6); } }
+  .float { animation: float 5s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  .node { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; cursor:pointer; }
+  .node:hover, .node.active { transform: translateY(-3px); box-shadow: 0 10px 40px -12px rgba(56,189,248,.45); border-color: rgba(56,189,248,.5); }
+  .step { transition: all .35s ease; }
+  .step.on { border-color: rgba(52,211,153,.6); background: rgba(52,211,153,.07); }
+  .step.on .dot { background:#34D399; box-shadow: 0 0 0 4px rgba(52,211,153,.2); }
+  .packet { offset-rotate: 0deg; animation: travel 3.2s ease-in-out infinite; }
+  @keyframes travel { 0% { offset-distance: 0%; opacity:0 } 10% { opacity:1 } 90% { opacity:1 } 100% { offset-distance: 100%; opacity:0 } }
+  @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation:none !important; transition:none !important; } .reveal { opacity:1; transform:none; } }
+</style>
+</head>
+<body class="font-sans text-slate-200 antialiased min-h-screen">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+
+  <!-- Header -->
+  <header class="reveal mb-12">
+    <div class="flex items-center gap-3 mb-4">
+      <div class="float h-11 w-11 rounded-2xl bg-sky/15 border border-sky/40 grid place-items-center text-xl">🛡️</div>
+      <div>
+        <h1 class="text-2xl sm:text-4xl font-bold tracking-tight text-white">GuardLy <span class="text-sky">·</span> Control Parental</h1>
+        <p class="text-slate-400 text-sm font-mono">RODV Studio · Tablet Android 16 · arquitectura v1</p>
+      </div>
+    </div>
+    <p class="text-slate-400 max-w-2xl leading-relaxed">
+      Sistema propio de supervisión para la tablet de mi hija: una app con privilegios de
+      <span class="text-white">Device Owner</span>, filtrado web por <span class="text-white">DNS</span> y un
+      <span class="text-white">panel en Django</span> desde donde bloqueo, apruebo y reviso actividad.
+    </p>
+  </header>
+
+  <!-- Diagram -->
+  <section class="reveal mb-16">
+    <h2 class="text-xs font-mono uppercase tracking-[.2em] text-sky mb-5">// Diagrama de funcionamiento</h2>
+    <div class="relative rounded-3xl bg-panel/70 border border-edge p-4 sm:p-6 overflow-hidden">
+      <svg viewBox="0 0 900 420" class="w-full h-auto" aria-label="Diagrama de arquitectura">
+        <defs>
+          <linearGradient id="g1" x1="0" x2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#A78BFA"/></linearGradient>
+          <linearGradient id="g2" x1="0" x2="1"><stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+        </defs>
+
+        <!-- paths -->
+        <path id="p-tab-dns" d="M190 140 C 290 140, 310 90, 400 90" fill="none" stroke="url(#g1)" stroke-width="2.5" class="flow"/>
+        <path id="p-tab-api" d="M190 260 C 290 260, 310 300, 400 300" fill="none" stroke="url(#g2)" stroke-width="2.5" class="flow"/>
+        <path id="p-dns-api" d="M500 120 L 500 270" fill="none" stroke="#FBBF24" stroke-width="2" class="flow slow"/>
+        <path id="p-api-parent" d="M600 300 C 680 300, 690 210, 720 210" fill="none" stroke="#FB7185" stroke-width="2.5" class="flow rev"/>
+        <path id="p-dns-net" d="M600 90 C 660 90, 680 70, 730 60" fill="none" stroke="#64748b" stroke-width="2" class="flow slow"/>
+
+        <!-- packets -->
+        <circle r="5" fill="#38BDF8" class="packet" style="offset-path: path('M190 140 C 290 140, 310 90, 400 90')"/>
+        <circle r="5" fill="#34D399" class="packet" style="offset-path: path('M190 260 C 290 260, 310 300, 400 300'); animation-delay:1s"/>
+        <circle r="5" fill="#FB7185" class="packet" style="offset-path: path('M720 210 C 690 210, 680 300, 600 300'); animation-delay:.5s"/>
+        <circle r="4" fill="#FBBF24" class="packet" style="offset-path: path('M500 120 L 500 270'); animation-delay:1.6s"/>
+
+        <!-- Tablet -->
+        <g>
+          <circle cx="110" cy="200" r="70" fill="#38BDF8" opacity=".08" class="pulse-ring"/>
+          <rect x="40" y="95" width="150" height="210" rx="18" fill="#0E1524" stroke="#38BDF8" stroke-width="2"/>
+          <rect x="54" y="112" width="122" height="160" rx="8" fill="#0b1220"/>
+          <text x="115" y="150" text-anchor="middle" font-size="26">📱</text>
+          <text x="115" y="185" text-anchor="middle" fill="#fff" font-size="14" font-weight="600" font-family="Outfit">Tablet</text>
+          <text x="115" y="204" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">Android 16</text>
+          <text x="115" y="232" text-anchor="middle" fill="#38BDF8" font-size="10" font-family="JetBrains Mono">GuardLy Agent</text>
+          <text x="115" y="248" text-anchor="middle" fill="#38BDF8" font-size="10" font-family="JetBrains Mono">(Device Owner)</text>
+          <circle cx="115" cy="290" r="5" fill="#1C2740"/>
+        </g>
+
+        <!-- DNS -->
+        <g>
+          <rect x="400" y="50" width="200" height="80" rx="16" fill="#0E1524" stroke="#A78BFA" stroke-width="2"/>
+          <text x="500" y="82" text-anchor="middle" fill="#fff" font-size="14" font-weight="600" font-family="Outfit">🌐 Filtro DNS</text>
+          <text x="500" y="102" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">NextDNS / Pi-hole</text>
+          <text x="500" y="118" text-anchor="middle" fill="#A78BFA" font-size="10" font-family="JetBrains Mono">vía WireGuard</text>
+        </g>
+
+        <!-- Internet -->
+        <g>
+          <rect x="730" y="35" width="130" height="50" rx="25" fill="#0b1220" stroke="#334155" stroke-dasharray="4 4"/>
+          <text x="795" y="66" text-anchor="middle" fill="#94a3b8" font-size="12" font-family="Outfit">☁️ Internet</text>
+        </g>
+
+        <!-- API -->
+        <g>
+          <rect x="400" y="260" width="200" height="90" rx="16" fill="#0E1524" stroke="#34D399" stroke-width="2"/>
+          <text x="500" y="292" text-anchor="middle" fill="#fff" font-size="14" font-weight="600" font-family="Outfit">⚙️ Backend Django</text>
+          <text x="500" y="312" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">REST API + Postgres</text>
+          <text x="500" y="330" text-anchor="middle" fill="#34D399" font-size="10" font-family="JetBrains Mono">reglas · eventos · FCM</text>
+        </g>
+
+        <!-- Parent -->
+        <g>
+          <circle cx="790" cy="210" r="62" fill="#FB7185" opacity=".08" class="pulse-ring" style="animation-delay:1.2s"/>
+          <rect x="720" y="150" width="140" height="120" rx="18" fill="#0E1524" stroke="#FB7185" stroke-width="2"/>
+          <text x="790" y="190" text-anchor="middle" font-size="24">👨‍💻</text>
+          <text x="790" y="220" text-anchor="middle" fill="#fff" font-size="14" font-weight="600" font-family="Outfit">Panel Padre</text>
+          <text x="790" y="240" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="JetBrains Mono">web / móvil</text>
+        </g>
+
+        <!-- labels -->
+        <text x="290" y="100" text-anchor="middle" fill="#64748b" font-size="10" font-family="JetBrains Mono">consultas DNS</text>
+        <text x="290" y="315" text-anchor="middle" fill="#64748b" font-size="10" font-family="JetBrains Mono">uso de apps · estado</text>
+        <text x="520" y="200" fill="#64748b" font-size="10" font-family="JetBrains Mono">logs</text>
+        <text x="680" y="280" fill="#64748b" font-size="10" font-family="JetBrains Mono">reglas / alertas</text>
+      </svg>
+
+      <div class="flex flex-wrap gap-3 mt-4 text-[11px] font-mono text-slate-400">
+        <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-sky inline-block"></i>tráfico web</span>
+        <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-mint inline-block"></i>telemetría del agente</span>
+        <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-rose inline-block"></i>órdenes del padre</span>
+        <span class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full bg-amber inline-block"></i>logs DNS → backend</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Components -->
+  <section class="mb-16">
+    <h2 class="reveal text-xs font-mono uppercase tracking-[.2em] text-sky mb-5">// Componentes — toca uno</h2>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4" id="nodes"></div>
+    <div id="detail" class="reveal mt-5 rounded-2xl bg-panel border border-edge p-5 min-h-[120px]"></div>
+  </section>
+
+  <!-- Flow simulation -->
+  <section class="mb-16">
+    <div class="reveal flex flex-wrap items-end justify-between gap-3 mb-5">
+      <h2 class="text-xs font-mono uppercase tracking-[.2em] text-sky">// Simulación de un bloqueo</h2>
+      <div class="flex gap-2">
+        <button id="play" class="px-4 py-2 rounded-full bg-sky text-ink font-semibold text-sm hover:brightness-110 transition">▶ Reproducir</button>
+        <button id="reset" class="px-4 py-2 rounded-full border border-edge text-slate-300 text-sm hover:border-slate-500 transition">↺ Reiniciar</button>
+      </div>
+    </div>
+    <ol id="steps" class="reveal space-y-3"></ol>
+  </section>
+
+  <!-- Capabilities -->
+  <section class="mb-16">
+    <h2 class="reveal text-xs font-mono uppercase tracking-[.2em] text-sky mb-5">// Qué puede y qué no puede hacer</h2>
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="reveal rounded-2xl bg-panel border border-mint/30 p-5">
+        <h3 class="font-semibold text-mint mb-3">✅ Puede</h3>
+        <ul class="space-y-2 text-sm text-slate-300">
+          <li>• Bloquear sitios y categorías en cualquier navegador (DNS)</li>
+          <li>• Ver historial de dominios visitados</li>
+          <li>• Bloquear / permitir apps y la instalación de APKs</li>
+          <li>• Límite de tiempo diario y horario de dormir</li>
+          <li>• Bloqueo inmediato de la tablet desde el panel</li>
+          <li>• Impedir desinstalar el agente, modo seguro y reseteo de fábrica</li>
+          <li>• Ver uso por app y espacio ocupado en el storage</li>
+        </ul>
+      </div>
+      <div class="reveal rounded-2xl bg-panel border border-rose/30 p-5">
+        <h3 class="font-semibold text-rose mb-3">⛔ No hace (a propósito o por límite de Android)</h3>
+        <ul class="space-y-2 text-sm text-slate-300">
+          <li>• Leer mensajes o contenido dentro de otras apps</li>
+          <li>• Ver URLs completas en HTTPS (solo el dominio)</li>
+          <li>• Revisar fotos o archivos personales de ella</li>
+          <li>• Funcionar oculto: ella sabe que hay controles</li>
+          <li>• Sustituir la conversación sobre uso seguro de internet</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Roadmap -->
+  <section class="mb-10">
+    <h2 class="reveal text-xs font-mono uppercase tracking-[.2em] text-sky mb-5">// Roadmap</h2>
+    <div class="grid sm:grid-cols-4 gap-3">
+      <div class="reveal rounded-xl bg-panel border border-edge p-4"><div class="text-[10px] font-mono text-amber mb-1">FASE 0</div><div class="font-semibold text-white text-sm">Family Link + NextDNS</div><p class="text-xs text-slate-400 mt-1">Protección desde hoy, sin código.</p></div>
+      <div class="reveal rounded-xl bg-panel border border-edge p-4"><div class="text-[10px] font-mono text-amber mb-1">FASE 1</div><div class="font-semibold text-white text-sm">Backend Django</div><p class="text-xs text-slate-400 mt-1">Modelos, API, panel y reglas.</p></div>
+      <div class="reveal rounded-xl bg-panel border border-edge p-4"><div class="text-[10px] font-mono text-amber mb-1">FASE 2</div><div class="font-semibold text-white text-sm">Agente Android</div><p class="text-xs text-slate-400 mt-1">Kotlin, Device Owner vía adb.</p></div>
+      <div class="reveal rounded-xl bg-panel border border-edge p-4"><div class="text-[10px] font-mono text-amber mb-1">FASE 3</div><div class="font-semibold text-white text-sm">DNS propio</div><p class="text-xs text-slate-400 mt-1">Pi-hole + WireGuard + logs al panel.</p></div>
+    </div>
+  </section>
+
+  <footer class="reveal border-t border-edge pt-6 text-xs text-slate-500">
+    Uso exclusivo en un dispositivo de mi hija menor de edad. La supervisión es transparente y ajustada a su edad.
+  </footer>
+</div>
+
+<script>
+const NODES = [
+  { id:'agent', icon:'📱', title:'GuardLy Agent', tag:'Kotlin · Device Owner', color:'sky',
+    body:'App instalada en la tablet y provisionada como Device Owner con <code class="font-mono text-sky">adb shell dpm set-device-owner</code> tras un reset. Usa DevicePolicyManager para bloquear apps, Ajustes, instalación de APKs y reseteo. Reporta uso con UsageStatsManager y recibe órdenes por FCM.' },
+  { id:'dns', icon:'🌐', title:'Filtro DNS', tag:'NextDNS / Pi-hole', color:'violet',
+    body:'Todo el tráfico DNS de la tablet pasa por el filtro (DNS privado forzado o túnel WireGuard). Bloquea por categorías y listas, aplica SafeSearch y registra cada dominio consultado. Funciona en cualquier navegador o app.' },
+  { id:'api', icon:'⚙️', title:'Backend Django', tag:'REST + Postgres', color:'mint',
+    body:'Guarda reglas (apps bloqueadas, horarios, límites), recibe eventos del agente e importa logs DNS. Envía órdenes a la tablet con Firebase Cloud Messaging y alertas al padre cuando algo se bloquea.' },
+  { id:'panel', icon:'👨‍💻', title:'Panel Padre', tag:'Web responsive', color:'rose',
+    body:'Dashboard para ver tiempo de uso, dominios visitados y bloqueos. Desde aquí apruebas apps, cambias horarios, bloqueas la tablet al instante o le das 30 min extra.' },
+];
+
+const colorMap = { sky:'text-sky border-sky/40 bg-sky/10', violet:'text-violet border-violet/40 bg-violet/10', mint:'text-mint border-mint/40 bg-mint/10', rose:'text-rose border-rose/40 bg-rose/10' };
+const nodesEl = document.getElementById('nodes');
+const detailEl = document.getElementById('detail');
+
+function selectNode(n){
+  document.querySelectorAll('.node').forEach(el => el.classList.toggle('active', el.dataset.id===n.id));
+  detailEl.style.opacity = 0;
+  setTimeout(() => {
+    detailEl.innerHTML = `
+      <div class="flex items-center gap-3 mb-2">
+        <span class="text-2xl">${n.icon}</span>
+        <div><div class="font-semibold text-white">${n.title}</div><div class="text-[11px] font-mono text-slate-400">${n.tag}</div></div>
+      </div>
+      <p class="text-sm text-slate-300 leading-relaxed">${n.body}</p>`;
+    detailEl.style.transition = 'opacity .3s'; detailEl.style.opacity = 1;
+  }, 150);
+}
+
+NODES.forEach((n,i) => {
+  const el = document.createElement('button');
+  el.dataset.id = n.id;
+  el.className = 'node reveal text-left rounded-2xl bg-panel border border-edge p-4';
+  el.style.transitionDelay = (i*80)+'ms';
+  el.innerHTML = `
+    <div class="h-10 w-10 rounded-xl grid place-items-center text-xl border ${colorMap[n.color]} mb-3">${n.icon}</div>
+    <div class="font-semibold text-white">${n.title}</div>
+    <div class="text-[11px] font-mono text-slate-400">${n.tag}</div>`;
+  el.onclick = () => selectNode(n);
+  nodesEl.appendChild(el);
+});
+selectNode(NODES[0]);
+
+const STEPS = [
+  ['La niña abre el navegador e intenta entrar a un sitio no permitido','📱'],
+  ['La tablet consulta el dominio al filtro DNS','🌐'],
+  ['El DNS detecta la categoría bloqueada y responde con la página de bloqueo','⛔'],
+  ['El evento queda registrado y llega al backend Django','⚙️'],
+  ['El backend envía una alerta al panel del padre','🔔'],
+  ['El padre decide: mantener el bloqueo o permitir el sitio','👨‍💻'],
+  ['La nueva regla vuelve a la tablet vía FCM / DNS en segundos','✅'],
+];
+const stepsEl = document.getElementById('steps');
+STEPS.forEach(([t,ic],i) => {
+  const li = document.createElement('li');
+  li.className = 'step flex items-center gap-4 rounded-xl border border-edge bg-panel p-4';
+  li.innerHTML = `<span class="dot h-3 w-3 rounded-full bg-slate-600 shrink-0 transition"></span>
+    <span class="text-xl">${ic}</span>
+    <span class="text-sm text-slate-300"><span class="font-mono text-slate-500 mr-2">${String(i+1).padStart(2,'0')}</span>${t}</span>`;
+  stepsEl.appendChild(li);
+});
+
+let timer = null;
+function resetSteps(){ clearInterval(timer); timer=null; stepsEl.querySelectorAll('.step').forEach(s => s.classList.remove('on')); }
+document.getElementById('reset').onclick = resetSteps;
+document.getElementById('play').onclick = () => {
+  resetSteps();
+  const items = stepsEl.querySelectorAll('.step'); let i = 0;
+  timer = setInterval(() => {
+    if (i >= items.length) { clearInterval(timer); timer=null; return; }
+    items[i].classList.add('on'); items[i].scrollIntoView({behavior:'smooth', block:'nearest'}); i++;
+  }, 900);
+};
+
+const io = new IntersectionObserver(entries => entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { threshold: .12 });
+document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+# Producción: docker compose up -d --build
+# Desarrollo:  docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Nombre fijo del proyecto compose (contenedores y volúmenes guardly-*), sea cual sea la carpeta.
+name: guardly
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-guardly}
+      POSTGRES_USER: ${DB_USER:-guardly}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Define DB_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      target: web
+    env_file: .env
+    environment:
+      # Valores propios de la red de Docker (prevalecen sobre .env).
+      DB_HOST: db
+      DB_PORT: "5432"
+      DJANGO_NUM_PROXIES: "1"        # nginx delante
+      DJANGO_CACHE_BACKEND: db       # throttles compartidos entre workers de gunicorn
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - "8000"
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: .
+      target: nginx
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - web
+    restart: unless-stopped
+
+volumes:
+  pgdata:

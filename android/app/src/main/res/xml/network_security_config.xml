@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTP en claro permitido para el servidor de desarrollo en la red local.
+     En producción el backend debe ir por HTTPS y esto debe restringirse. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -1,0 +1,46 @@
+# Desarrollo: código montado como volumen, runserver y Vite con recarga automática.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Panel y API juntos en http://localhost:8000 (Django reenvía el panel al servicio `frontend`).
+services:
+  web:
+    command: python manage.py runserver --no-frontend 0.0.0.0:8000
+    # Tu usuario del host, para que makemigrations pueda escribir en el código montado.
+    user: "${DEV_UID:-1000}:${DEV_GID:-1000}"
+    volumes:
+      - .:/app
+    environment:
+      DJANGO_DEBUG: "True"
+      DJANGO_HTTPS: "False"
+      DJANGO_NUM_PROXIES: "0"        # sin nginx: se habla directo con Django
+      GUARDLY_FRONTEND_DEV_URL: http://frontend:5173
+    ports:
+      - "8000:8000"
+    depends_on:
+      frontend:
+        condition: service_started
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /frontend
+    # npm ci (nunca reescribe package-lock.json) solo si el lockfile cambió desde la última vez.
+    command: >-
+      sh -c 'h=$$(md5sum package-lock.json);
+      [ "$$h" = "$$(cat node_modules/.lock-hash 2>/dev/null)" ] ||
+      { npm ci --no-audit --no-fund && echo "$$h" > node_modules/.lock-hash; };
+      exec npx vite --host 0.0.0.0'
+    volumes:
+      - ./frontend:/frontend
+      # node_modules propio del contenedor (Alpine/musl): no se mezcla con el del host.
+      - frontend_node_modules:/frontend/node_modules
+    ports:
+      - "127.0.0.1:5173:5173"        # websocket de recarga en caliente (el navegador conecta directo)
+
+  db:
+    ports:
+      - "127.0.0.1:5433:5432"        # 5433 para no chocar con un Postgres local
+
+  nginx:
+    profiles: ["prod"]               # en desarrollo no se levanta
+
+volumes:
+  frontend_node_modules:

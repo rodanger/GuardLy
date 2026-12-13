@@ -1,0 +1,94 @@
+@import "tailwindcss";
+
+/*
+ * Paleta: grafito + plateado + rojo vino.
+ *  - ink/panel/raised/edge: superficies de fondo a primer plano.
+ *  - silver-*: texto e iconos (neutro, sin el tinte azul de slate).
+ *  - wine: acento sólido (botón principal, selección); wine-light: acento como texto/icono
+ *    sobre fondo oscuro (contraste ≥ 4.5:1 con panel).
+ *  - mint/amber/rose/violet: estados, desaturados para convivir con el vino.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+
+  --color-ink: #0e0f11;
+  --color-panel: #16171a;
+  --color-raised: #1d1e22;
+  --color-edge: #2a2c31;
+
+  --color-silver-50: #f4f5f7;
+  --color-silver-100: #e6e8ec;
+  --color-silver-200: #d2d5db;
+  --color-silver-300: #b6bac2;
+  --color-silver-400: #969aa4;
+  --color-silver-500: #7a7e88;
+  --color-silver-600: #5c6068;
+
+  --color-wine: #8b1e3f;
+  --color-wine-dark: #6e1732;
+  --color-wine-light: #d4587e;
+
+  --color-mint: #5fb38f;
+  --color-amber: #d9a94e;
+  --color-rose: #e07474;
+  --color-violet: #a898cc;
+}
+
+/*
+ * Tema claro: las utilidades de Tailwind leen estas variables (bg-panel → var(--color-panel)), así que
+ * basta con redefinirlas. La escala silver se invierte: silver-50 sigue siendo «el texto más fuerte».
+ * wine-light se oscurece para mantener contraste ≥ 4.5:1 sobre blanco; los estados también.
+ */
+:root[data-theme="light"] {
+  --color-ink: #eceef2;
+  --color-panel: #ffffff;
+  --color-raised: #f3f4f7;
+  --color-edge: #dcdfe5;
+
+  --color-silver-50: #111214;
+  --color-silver-100: #1c1e22;
+  --color-silver-200: #2b2e34;
+  --color-silver-300: #41454d;
+  --color-silver-400: #575b64;
+  --color-silver-500: #6b6f78;
+  --color-silver-600: #9a9ea7;
+
+  --color-wine-light: #a3274d;
+
+  --color-mint: #2f8a63;
+  --color-amber: #a87513;
+  --color-rose: #c24040;
+  --color-violet: #6b57a6;
+
+  --page-glow: rgb(139 30 63 / 0.07);
+  --page-top: #f7f8fa;
+  --card-shadow: 0 1px 2px rgb(16 18 22 / 0.05), 0 10px 28px -16px rgb(16 18 22 / 0.22);
+}
+:root {
+  --page-glow: rgb(139 30 63 / 0.10);
+  --page-top: #1a1b1f;
+  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03), 0 8px 24px -12px rgb(0 0 0 / 0.6);
+}
+
+@utility card-shadow {
+  box-shadow: var(--card-shadow);
+}
+
+/* En @layer base: las reglas sin capa ganarían a las utilidades (pl-9, py-1…) de Tailwind 4. */
+@layer base {
+  html { color-scheme: dark; }
+  html[data-theme="light"] { color-scheme: light; }
+  body {
+    @apply bg-ink text-silver-200 font-sans antialiased min-h-dvh;
+    background:
+      radial-gradient(900px 480px at 85% -10%, var(--page-glow) 0%, transparent 60%),
+      radial-gradient(1000px 600px at 0% 0%, var(--page-top) 0%, var(--color-ink) 55%) fixed;
+    font-feature-settings: "cv11", "ss01";
+  }
+  input, select, textarea {
+    @apply rounded-lg border border-edge bg-ink/70 px-3 py-2 text-silver-100 outline-none transition-colors placeholder:text-silver-600 focus:border-wine-light/60;
+  }
+  input[type="checkbox"] { @apply h-4 w-4 accent-wine p-0; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-wine-light/70; }
+}
