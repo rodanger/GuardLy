@@ -209,6 +209,9 @@ GUARDLY_PUSH_BACKEND = os.getenv("GUARDLY_PUSH_BACKEND", "log")
 # Login con Google en el panel: OAuth Client ID de tipo "Web" (vacío = sin botón de Google).
 # Solo entran padres que ya existen en GuardLy con ese mismo email.
 GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "")
+# La ventana emergente de Google devuelve la credencial al panel con postMessage; el COOP por
+# defecto de Django ("same-origin") la corta y la ventana se queda en blanco.
+SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin-allow-popups"
 # Login con GitHub: OAuth App con callback <dominio>/login/github (ambos vacíos = sin botón).
 GITHUB_OAUTH_CLIENT_ID = os.getenv("GITHUB_OAUTH_CLIENT_ID", "")
 GITHUB_OAUTH_CLIENT_SECRET = os.getenv("GITHUB_OAUTH_CLIENT_SECRET", "")
