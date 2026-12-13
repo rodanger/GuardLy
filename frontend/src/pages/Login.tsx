@@ -110,14 +110,6 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
           </motion.p>
         </div>
 
-        {config?.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={onGoogle} />}
-        {config?.github_client_id && <GitHubButton clientId={config.github_client_id} disabled={busy} />}
-        {hasOAuth && (
-          <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-silver-600">
-            <span className="h-px flex-1 bg-edge" /> or with username <span className="h-px flex-1 bg-edge" />
-          </div>
-        )}
-
         <label className="block space-y-1.5">
           <span className="text-sm font-medium text-silver-300">Username</span>
           <span className="relative block">
@@ -134,6 +126,14 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         </label>
         <ErrorBox>{error}</ErrorBox>
         <Button variant="primary" className="w-full py-2.5" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+
+        {hasOAuth && (
+          <div className="flex items-center gap-3 text-xs uppercase tracking-wider text-silver-600">
+            <span className="h-px flex-1 bg-edge" /> or <span className="h-px flex-1 bg-edge" />
+          </div>
+        )}
+        {config?.google_client_id && <GoogleButton clientId={config.google_client_id} onCredential={onGoogle} />}
+        {config?.github_client_id && <GitHubButton clientId={config.github_client_id} disabled={busy} />}
       </motion.form>
     </div>
   )
