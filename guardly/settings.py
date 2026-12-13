@@ -60,6 +60,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -140,6 +141,13 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Sin nginx delante (p. ej. Vercel): WhiteNoise sirve el admin y el panel React compilado
+# (frontend/dist) en la raíz, y guardly/urls.py devuelve index.html para el resto de rutas.
+GUARDLY_SERVE_FRONTEND = os.getenv("GUARDLY_SERVE_FRONTEND", "False").lower() == "true"
+if GUARDLY_SERVE_FRONTEND:
+    WHITENOISE_USE_FINDERS = True
+    WHITENOISE_ROOT = BASE_DIR / "frontend" / "dist"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

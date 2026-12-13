@@ -16,3 +16,11 @@ if settings.DEBUG and settings.GUARDLY_FRONTEND_DEV_URL:
 
     # Grupos sin captura: uno con captura se pasaría como argumento extra a la vista.
     urlpatterns.append(re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", vite_proxy))
+elif settings.GUARDLY_SERVE_FRONTEND:
+    # Producción sin nginx: el panel (React SPA) responde cualquier otra ruta con su index.html.
+    from django.views.static import serve
+
+    urlpatterns.append(
+        re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", serve,
+                {"path": "index.html", "document_root": settings.WHITENOISE_ROOT})
+    )
