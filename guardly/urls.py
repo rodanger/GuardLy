@@ -18,9 +18,12 @@ if settings.DEBUG and settings.GUARDLY_FRONTEND_DEV_URL:
     urlpatterns.append(re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", vite_proxy))
 elif settings.GUARDLY_SERVE_FRONTEND:
     # Producción sin nginx: el panel (React SPA) responde cualquier otra ruta con su index.html.
+    from django.views.decorators.cache import never_cache
     from django.views.static import serve
 
+    # never_cache: index.html apunta a los assets con hash del último build; si el navegador lo
+    # guardara en caché, tras un despliegue pediría assets que ya no existen (pantalla en blanco).
     urlpatterns.append(
-        re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", serve,
+        re_path(r"^(?!(?:api|admin|static)(?:/|$)).*$", never_cache(serve),
                 {"path": "index.html", "document_root": settings.WHITENOISE_ROOT})
     )
