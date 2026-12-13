@@ -106,12 +106,17 @@ El panel muestra «Continuar con Google» cuando `GOOGLE_OAUTH_CLIENT_ID` está 
 3. Copia el ID de cliente (`…apps.googleusercontent.com`) en `.env` como
    `GOOGLE_OAUTH_CLIENT_ID` y reinicia el backend.
 
-**Quién puede entrar:** solo un padre que **ya existe** en GuardLy con ese mismo email. Hay que
-ponerlo en su usuario, por ejemplo desde `/admin/`. Google solo confirma la identidad:
+**Quién puede entrar:** cualquier cuenta de Google con email verificado (registro abierto).
 
-- Nadie puede crearse una cuenta entrando con Google.
-- Se rechaza el email no verificado.
-- Se rechaza el email que coincide con varios usuarios.
+- Si el email ya tiene usuario en GuardLy, entra en esa cuenta.
+- Si no, se crea un padre nuevo: username sacado del email, sin contraseña (solo entra con
+  Google) y nunca staff ni superusuario.
+- Cada padre solo ve sus propios hijos/as, dispositivos, reglas y actividad: todas las vistas
+  filtran por `parent=request.user`.
+- Se rechaza el email no verificado, el que coincide con varios usuarios y el de un usuario
+  desactivado (no se le crea otra cuenta).
+- En Google Cloud la app debe estar publicada (**In production**); en modo *Testing* Google solo
+  deja entrar a los test users.
 
 Todos los intentos quedan en el log `guardly.security`.
 
@@ -126,7 +131,7 @@ El panel muestra «Continue with GitHub» cuando `GITHUB_OAUTH_CLIENT_ID` y
    solo callback: para desarrollo crea otra con `http://localhost:8000/login/github`.
 3. Copia el Client ID y genera un Client Secret; ponlos en `.env` y reinicia el backend.
 
-Misma política que Google: solo entra un padre que **ya existe** y cuyo email coincide con uno
+A diferencia de Google, GitHub **no crea cuentas**: solo entra un padre que **ya existe** y cuyo email coincide con uno
 de los emails **verificados** de la cuenta de GitHub (se pide el scope `user:email` solo para
 leerlos). Si esos emails apuntan a varios usuarios, se rechaza. El `state` anti-CSRF lo genera y
 comprueba el panel, y el client secret nunca sale del servidor.

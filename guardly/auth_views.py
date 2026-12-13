@@ -1,7 +1,10 @@
 """Autenticación del panel: login con Google (OpenID Connect) o GitHub (OAuth) y datos del usuario.
 
-Política de acceso: Google y GitHub solo sirven para *identificar* a un padre que ya existe en
-guardly. Nadie puede crearse una cuenta entrando así (el panel controla la tablet de una menor).
+Política de acceso:
+- Google: registro abierto. Un email verificado sin cuenta crea un padre nuevo (sin contraseña, sin
+  staff). Cada padre solo ve sus propios hijos/as y dispositivos: todas las vistas filtran por
+  `parent=request.user`.
+- GitHub: solo *identifica* a un padre que ya existe; no crea cuentas.
 """
 import logging
 
@@ -85,13 +88,21 @@ class GoogleLoginView(APIView):
             security_event("oauth_unverified_email", request, provider="google")
             return Response({"detail": DENIED}, status=status.HTTP_403_FORBIDDEN)
 
-        users = list(User.objects.filter(email__iexact=email, is_active=True)[:2])
-        if len(users) != 1:
-            # 0: no es un padre registrado. 2+: email ambiguo, no se adivina a quién pertenece.
-            security_event("oauth_denied", request, provider="google", reason="no_user" if not users else "ambiguous_email")
+        # Se miran también las cuentas desactivadas: a un padre bloqueado no se le crea otra.
+        users = list(User.objects.filter(email__iexact=email)[:2])
+        if len(users) > 1:
+            # Email ambiguo: no se adivina a quién pertenece.
+            security_event("oauth_denied", request, provider="google", reason="ambiguous_email")
+            return Response({"detail": DENIED}, status=status.HTTP_403_FORBIDDEN)
+        if users and not users[0].is_active:
+            security_event("oauth_denied", request, provider="google", reason="inactive_user")
             return Response({"detail": DENIED}, status=status.HTTP_403_FORBIDDEN)
 
-        user = users[0]
+        if users:
+            user = users[0]
+        else:
+            user = create_parent_from_google(email, info)
+            security_event("oauth_signup", request, level=logging.INFO, provider="google", user_id=user.pk)
         refresh = RefreshToken.for_user(user)
         security_event("oauth_login", request, level=logging.INFO, provider="google", user_id=user.pk)
         return Response({
@@ -99,6 +110,32 @@ class GoogleLoginView(APIView):
             "refresh": str(refresh),
             "user": user_payload(user, picture=info.get("picture", "")),
         })
+
+
+def unique_username(email: str) -> str:
+    """Username a partir del email (parte local), con sufijo numérico si ya existe."""
+    max_len = User._meta.get_field(User.USERNAME_FIELD).max_length
+    base = "".join(c for c in email.split("@")[0].lower() if c.isalnum() or c in "._-")[: max_len - 6] or "parent"
+    candidate, n = base, 1
+    while User.objects.filter(**{f"{User.USERNAME_FIELD}__iexact": candidate}).exists():
+        n += 1
+        candidate = f"{base}{n}"
+    return candidate
+
+
+def create_parent_from_google(email: str, info: dict):
+    """Padre nuevo: sin contraseña (solo entra con Google) y nunca staff ni superusuario."""
+    user = User(
+        username=unique_username(email),
+        email=email,
+        first_name=(info.get("given_name") or "")[:150],
+        last_name=(info.get("family_name") or "")[:150],
+        is_staff=False,
+        is_superuser=False,
+    )
+    user.set_unusable_password()
+    user.save()
+    return user
 
 
 GITHUB_DENIED = "This GitHub account does not have access to the dashboard."
